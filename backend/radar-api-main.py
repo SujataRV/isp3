@@ -54,6 +54,7 @@ class FrameRequest(BaseModel):
     track_id: int | None = None
 
 
+
 class ActivityRequest(BaseModel):
     device_id: str
     activity: str
