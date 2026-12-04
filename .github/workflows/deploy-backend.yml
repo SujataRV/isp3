@@ -48,7 +48,7 @@ jobs:
               --restart=always \
               -p 80:80 \
               -e USE_DYNAMODB=${{ secrets.USE_DYNAMODB || 'false' }} \
-              -e AWS_REGION=ap-south-1 \
+              -e AWS_REGION=ap-southeast-1 \
               -e RADAR_EVENTS_TABLE=radar_events \
               -e FALL_METHOD=velocity \
               -e SENSOR_ELEV_TILT_DEG=15 \
