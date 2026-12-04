@@ -31,7 +31,7 @@ jobs:
       - name: Verify AWS identity
         run: |
          aws sts get-caller-identity
-         aws s3 ls
+         aws s3 ls s3://mmwave-radar
 
       - name: Build
         working-directory: frontend
