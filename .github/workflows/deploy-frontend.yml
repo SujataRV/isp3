@@ -28,6 +28,10 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
+      - name: Verify AWS identity
+        run: |
+         aws sts get-caller-identity
+         aws s3 ls s3://mmwave-radar
 
       - name: Build
         working-directory: frontend
@@ -56,4 +60,4 @@ jobs:
             --cache-control "no-cache,no-store,must-revalidate"
 
       - name: Done
-        run: echo "Deployed to http://${{ secrets.S3_BUCKET_NAME }}.s3-website.ap-south-1.amazonaws.com"
+        run: echo "Deployed to http://${{ secrets.S3_BUCKET_NAME }}.s3-website.ap-southeast-1.amazonaws.com"
