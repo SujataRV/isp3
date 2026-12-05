@@ -22,14 +22,17 @@ const CC = {
 const DEFAULT_CLASS_ORDER = ['Standing_walk','Sitting_chair','sitting_floor','Stand_Sit_chair_transition','chair_floor_transition','stand_floor_transition'];
 const BINARY_CLASS_ORDER  = ['NO-FALL','FALL'];
 
-const EC2_IP          = import.meta.env.VITE_EC2_IP  || '43.205.167.81';
-// Served from localhost -> talk to the local API, otherwise the EC2 box.
-// Without this the dashboard always points at AWS and shows nothing while
-// testing offline. An explicit VITE_API_URL / VITE_WS_URL still wins.
+// Backend location comes from build-time env (VITE_API_URL / VITE_WS_URL),
+// which the S3 deploy workflow derives from the EC2_HOST repository variable.
+// Fallbacks: localhost -> local API on :8000; otherwise the same origin the
+// page was served from (the nginx-on-EC2 setup in deploy_ec2.sh).
 const IS_LOCAL        = typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-const DEFAULT_WS_URL  = IS_LOCAL ? 'ws://127.0.0.1:8000/ws' : `ws://${EC2_IP}/ws`;
-const DEFAULT_API_URL = IS_LOCAL ? 'http://127.0.0.1:8000'  : `http://${EC2_IP}`;
+const SAME_ORIGIN     = typeof window !== 'undefined' ? window.location.origin : '';
+const ENV_API_URL     = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const DEFAULT_API_URL = ENV_API_URL || (IS_LOCAL ? 'http://127.0.0.1:8000' : SAME_ORIGIN);
+// ws:// for http://, wss:// for https://, path /ws
+const DEFAULT_WS_URL  = DEFAULT_API_URL ? `${DEFAULT_API_URL.replace(/^http/, 'ws')}/ws` : '';
 const DEFAULT_DEVICE_ID = 'rpi-1';
 
 // ── HAR (activity model) class config ─────────────────────────────────────────
@@ -416,7 +419,7 @@ export default function App() {
 
   useEffect(() => {
     const wsUrl   = import.meta.env.VITE_WS_URL  || DEFAULT_WS_URL;
-    const apiBase = import.meta.env.VITE_API_URL  || DEFAULT_API_URL;
+    const apiBase = DEFAULT_API_URL;
 
     if (apiBase) {
       fetch(`${apiBase}/history?device_id=${encodeURIComponent(deviceId)}&limit=200`)

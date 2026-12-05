@@ -1,5 +1,8 @@
 name: Deploy Backend to EC2
 
+# All configuration lives in ONE place: GitHub → Settings → Secrets and
+# variables → Actions (repository level, no environments). See HOSTING_GUIDE.md.
+
 on:
   push:
     branches:
@@ -7,53 +10,103 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/deploy-backend.yml"
+  workflow_dispatch: # run manually after changing a repository variable
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+env:
+  # Repository variables (Settings → Secrets and variables → Actions → Variables)
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+  EC2_HOST: ${{ vars.EC2_HOST }}
+  EC2_USER: ${{ vars.EC2_USER || 'ubuntu' }}
+  USE_DYNAMODB: ${{ vars.USE_DYNAMODB || 'false' }}
+  RADAR_EVENTS_TABLE: ${{ vars.DYNAMODB_TABLE || 'radar_events' }}
+  DEFAULT_DEVICE_ID: ${{ vars.DEVICE_ID || 'rpi-1' }}
+  SENSOR_ELEV_TILT_DEG: ${{ vars.SENSOR_ELEV_TILT_DEG || '15' }}
+  FALL_METHOD: ${{ vars.FALL_METHOD || 'velocity' }}
+  APP_DIR: radar-backend
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: staged
+    timeout-minutes: 20
 
     steps:
+      - name: Check required configuration
+        env:
+          HAS_KEY: ${{ secrets.EC2_SSH_KEY != '' }}
+        run: |
+          missing=0
+          [ -n "$EC2_HOST" ] || { echo "::error::Repository variable EC2_HOST is not set"; missing=1; }
+          [ "$HAS_KEY" = "true" ] || { echo "::error::Repository secret EC2_SSH_KEY is not set"; missing=1; }
+          exit $missing
+
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Copy backend files to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ubuntu
+          host: ${{ env.EC2_HOST }}
+          username: ${{ env.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
           source: "backend/radar-api-main.py,backend/Dockerfile,backend/requirements.txt,backend/requirements-aws.txt,backend/.dockerignore,backend/activity"
-          target: "~/"
+          target: "~/${{ env.APP_DIR }}"
           strip_components: 1
+          rm: true
 
       - name: Build image and restart container
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ubuntu
+          host: ${{ env.EC2_HOST }}
+          username: ${{ env.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          envs: APP_DIR,AWS_REGION,USE_DYNAMODB,RADAR_EVENTS_TABLE,DEFAULT_DEVICE_ID,SENSOR_ELEV_TILT_DEG,FALL_METHOD
           script: |
             set -e
+            cd ~/"$APP_DIR"
+
+            echo "=== Writing runtime config (.env) ==="
+            # Plain KEY=value lines only: docker --env-file does not strip
+            # quotes or inline comments.
+            cat > .env <<EOF
+            AWS_REGION=$AWS_REGION
+            AWS_DEFAULT_REGION=$AWS_REGION
+            USE_DYNAMODB=$USE_DYNAMODB
+            RADAR_EVENTS_TABLE=$RADAR_EVENTS_TABLE
+            DEFAULT_DEVICE_ID=$DEFAULT_DEVICE_ID
+            SENSOR_ELEV_TILT_DEG=$SENSOR_ELEV_TILT_DEG
+            FALL_METHOD=$FALL_METHOD
+            EOF
+            sed -i 's/^[[:space:]]*//' .env
+            cat .env
 
             echo "=== Building Docker image ==="
             sudo docker build -t radar-api .
 
-            echo "=== Stopping old container(s) ==="
-            sudo docker ps -q | xargs -r sudo docker stop
-
-            echo "=== Starting new container ==="
+            echo "=== Replacing container ==="
+            # Remove by name so stopped --restart=always containers never pile
+            # up and fight over port 80 after a reboot.
+            sudo docker rm -f radar-api 2>/dev/null || true
             sudo docker run -d \
+              --name radar-api \
               --restart=always \
               -p 80:80 \
-              -e USE_DYNAMODB=${{ secrets.USE_DYNAMODB || 'false' }} \
-              -e AWS_REGION=ap-southeast-1 \
-              -e RADAR_EVENTS_TABLE=radar_events \
-              -e FALL_METHOD=velocity \
-              -e SENSOR_ELEV_TILT_DEG=15 \
+              --env-file .env \
               radar-api
 
+            echo "=== Cleaning old images ==="
+            sudo docker image prune -f >/dev/null
+
             echo "=== Health check ==="
-            sleep 4
-            curl -sf http://localhost/health && echo "Health check passed" || echo "Health check failed"
+            for i in $(seq 1 20); do
+              if curl -sf http://localhost/health; then
+                echo; echo "Health check passed"; exit 0
+              fi
+              sleep 3
+            done
+            echo "Health check FAILED — container logs:"
+            sudo docker logs --tail 80 radar-api
+            exit 1

@@ -1,5 +1,8 @@
 # Radar fall + activity system — AWS side
 
+> **Hosting on AWS (EC2 + S3 + DynamoDB via GitHub Actions): see [HOSTING_GUIDE.md](HOSTING_GUIDE.md).**
+> The "Deploy (fresh EC2)" section below is the alternative single-server setup (nginx + systemd).
+
 This zip is the **cloud half** of the project. The radar itself and the two
 programs that talk to it run on a Raspberry Pi and are **not** deployed from
 here — `edge_reference/` is included only so you can read that code.
@@ -106,9 +109,10 @@ down to 26 KB/s; see `LATENCY.md`.
 the service runs and are lost on restart. That is enough for a demo.
 
 For persistence set `USE_DYNAMODB=true`, install `requirements-aws.txt`, create
-a DynamoDB table named `radar_events` (partition key `pk` string, sort key `ts`
-string) in `ap-south-1`, and attach an IAM role to the instance with
+a DynamoDB table named `radar_events` (partition key `device_id` string, sort key
+`ts` string) in `ap-southeast-1`, and attach an IAM role to the instance with
 `dynamodb:PutItem` and `dynamodb:Query` on that table. No access keys in files.
+For the GitHub Actions (Docker) deploy, see `HOSTING_GUIDE.md`.
 
 ## Configuration worth knowing
 

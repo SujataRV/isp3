@@ -14,8 +14,11 @@ import threading
 
 from activity import ActivityDetector
 
-AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
+# All deploy-specific values come from the environment (set by the deploy
+# workflow from GitHub repository variables, or from .env when run by hand).
+AWS_REGION = os.getenv("AWS_REGION", "ap-southeast-1")
 TABLE_NAME = os.getenv("RADAR_EVENTS_TABLE", "radar_events")
+DEFAULT_DEVICE_ID = os.getenv("DEFAULT_DEVICE_ID", "rpi-1").strip() or "rpi-1"
 
 # ── DynamoDB is optional ─────────────────────────────────────────────────────
 # Local/offline testing (this repo's whole point) must not require AWS
@@ -504,7 +507,7 @@ activity_locks: dict[str, threading.Lock] = {}
 
 
 def get_activity_lock(device_id: str) -> threading.Lock:
-    dev_id = device_id.strip() if device_id else "rpi-1"
+    dev_id = device_id.strip() if device_id else DEFAULT_DEVICE_ID
     lock = activity_locks.get(dev_id)
     if lock is None:
         lock = activity_locks.setdefault(dev_id, threading.Lock())
@@ -512,7 +515,7 @@ def get_activity_lock(device_id: str) -> threading.Lock:
 
 
 def get_activity_detector(device_id: str) -> ActivityDetector:
-    dev_id = device_id.strip() if device_id else "rpi-1"
+    dev_id = device_id.strip() if device_id else DEFAULT_DEVICE_ID
     if dev_id not in activity_detectors:
         act = ActivityDetector()
         activity_detectors[dev_id] = act
@@ -646,7 +649,7 @@ def health():
 
 @app.post("/activity")
 async def receive_activity(req: ActivityRequest):
-    dev_id = req.device_id.strip() if req.device_id else "rpi-1"
+    dev_id = req.device_id.strip() if req.device_id else DEFAULT_DEVICE_ID
     if not dev_id:
         raise HTTPException(status_code=422, detail="device_id cannot be empty")
     if not req.activity or not req.activity.strip():
@@ -698,8 +701,8 @@ async def receive_activity(req: ActivityRequest):
 
 
 @app.get("/activity")
-def get_activity(device_id: str = "rpi-1"):
-    dev_id = device_id.strip() if device_id else "rpi-1"
+def get_activity(device_id: str = DEFAULT_DEVICE_ID):
+    dev_id = device_id.strip() if device_id else DEFAULT_DEVICE_ID
     if dev_id in latest_activity:
         return {"status": "ok", "device_id": dev_id, "activity": latest_activity[dev_id]}
     return {"status": "no_data", "device_id": dev_id, "activity": None}
@@ -707,7 +710,7 @@ def get_activity(device_id: str = "rpi-1"):
 
 @app.post("/activity/pointcloud")
 async def activity_pointcloud(req: RawPointCloudFrameRequest):
-    dev_id = req.device_id.strip() if req.device_id else "rpi-1"
+    dev_id = req.device_id.strip() if req.device_id else DEFAULT_DEVICE_ID
     if not dev_id:
         raise HTTPException(status_code=422, detail="device_id cannot be empty")
     ts = req.timestamp or now_iso()
@@ -767,7 +770,7 @@ async def activity_pointcloud(req: RawPointCloudFrameRequest):
 
 @app.post("/activity/pointcloud/batch")
 async def activity_pointcloud_batch(req: ActivityPointCloudBatchRequest):
-    dev_id = req.device_id.strip() if req.device_id else "rpi-1"
+    dev_id = req.device_id.strip() if req.device_id else DEFAULT_DEVICE_ID
     if not dev_id:
         raise HTTPException(status_code=422, detail="device_id cannot be empty")
     ts = now_iso()
@@ -890,7 +893,7 @@ async def frame(req: FrameRequest):
         raise HTTPException(status_code=422, detail="features must be length 20")
 
     feat      = np.array(req.features, dtype=np.float32)
-    dev_id    = req.device_id.strip() if req.device_id else "rpi-1"
+    dev_id    = req.device_id.strip() if req.device_id else DEFAULT_DEVICE_ID
     ts        = req.timestamp or now_iso()
 
     det = get_fall_detector(dev_id, getattr(req, "track_id", None))
@@ -1036,7 +1039,7 @@ def evaluate_fall_group(dev_id: str, group: list) -> list[dict]:
 
 @app.post("/frames/batch")
 async def frames_batch(req: BatchFrameRequest):
-    dev_id = req.device_id.strip() if req.device_id else "rpi-1"
+    dev_id = req.device_id.strip() if req.device_id else DEFAULT_DEVICE_ID
 
     act_data = latest_activity.get(dev_id)
     act_name = act_data.get("activity") if act_data else None

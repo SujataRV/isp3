@@ -1,5 +1,8 @@
 name: Deploy Frontend to S3
 
+# All configuration lives in ONE place: GitHub → Settings → Secrets and
+# variables → Actions (repository level, no environments). See HOSTING_GUIDE.md.
+
 on:
   push:
     branches:
@@ -7,16 +10,53 @@ on:
     paths:
       - "frontend/**"
       - ".github/workflows/deploy-frontend.yml"
+  workflow_dispatch: # run manually after changing a repository variable
+
+concurrency:
+  group: deploy-frontend
+  cancel-in-progress: true
+
+env:
+  # Repository variables (Settings → Secrets and variables → Actions → Variables)
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+  S3_BUCKET_NAME: ${{ vars.S3_BUCKET_NAME }}
+  EC2_HOST: ${{ vars.EC2_HOST }}
+  # The dashboard talks to the EC2 backend. Derived from EC2_HOST unless you
+  # set API_URL / WS_URL variables explicitly (e.g. once you add a domain).
+  VITE_API_URL: ${{ vars.API_URL || format('http://{0}', vars.EC2_HOST) }}
+  VITE_WS_URL: ${{ vars.WS_URL || format('ws://{0}/ws', vars.EC2_HOST) }}
+  VITE_DEVICE_ID: ${{ vars.DEVICE_ID || 'rpi-1' }}
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: staged
 
     steps:
+      - name: Check required configuration
+        env:
+          HAS_KEYS: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.AWS_SECRET_ACCESS_KEY != '' }}
+        run: |
+          missing=0
+          [ -n "$S3_BUCKET_NAME" ] || { echo "::error::Repository variable S3_BUCKET_NAME is not set"; missing=1; }
+          [ -n "$EC2_HOST" ] || { echo "::error::Repository variable EC2_HOST is not set"; missing=1; }
+          [ "$HAS_KEYS" = "true" ] || { echo "::error::Repository secrets AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY are not set"; missing=1; }
+          exit $missing
+
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verify AWS access to bucket
+        run: |
+          aws sts get-caller-identity
+          aws s3api head-bucket --bucket "$S3_BUCKET_NAME"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -28,36 +68,23 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
-      - name: Verify AWS identity
-        run: |
-         aws sts get-caller-identity
-         aws s3 ls s3://mmwave-radar
 
       - name: Build
         working-directory: frontend
-        env:
-          VITE_WS_URL: ${{ secrets.VITE_WS_URL }}
-          VITE_API_URL: ${{ secrets.VITE_API_URL }}
-          VITE_DEVICE_ID: ${{ secrets.VITE_DEVICE_ID }}
-        run: npm run build
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ap-southeast-1
+        run: |
+          echo "API_URL=$VITE_API_URL  WS_URL=$VITE_WS_URL  DEVICE_ID=$VITE_DEVICE_ID"
+          npm run build
 
       - name: Sync dist/ to S3 bucket
         run: |
-          aws s3 sync frontend/dist/ s3://${{ secrets.S3_BUCKET_NAME }}/ \
+          aws s3 sync frontend/dist/ "s3://$S3_BUCKET_NAME/" \
             --delete \
             --cache-control "public,max-age=31536000,immutable" \
             --exclude "index.html"
 
           # index.html must never be cached
-          aws s3 cp frontend/dist/index.html s3://${{ secrets.S3_BUCKET_NAME }}/index.html \
+          aws s3 cp frontend/dist/index.html "s3://$S3_BUCKET_NAME/index.html" \
             --cache-control "no-cache,no-store,must-revalidate"
 
       - name: Done
-        run: echo "Deployed to http://${{ secrets.S3_BUCKET_NAME }}.s3-website.ap-southeast-1.amazonaws.com"
+        run: echo "Deployed to http://$S3_BUCKET_NAME.s3-website-$AWS_REGION.amazonaws.com"

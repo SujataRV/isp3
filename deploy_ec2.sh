@@ -30,7 +30,7 @@ cd "$APP"
 [ -d venv ] || python3 -m venv venv
 ./venv/bin/pip install --upgrade pip -q
 ./venv/bin/pip install -r requirements.txt -q
-# Uncomment for DynamoDB:  ./venv/bin/pip install -r requirements-aws.txt -q
+./venv/bin/pip install -r requirements-aws.txt -q   # boto3, needed when USE_DYNAMODB=true
 [ -f .env ] || cp .env.example .env
 
 echo "== service =="
@@ -44,7 +44,7 @@ cd "$HERE/frontend"
 cat > .env <<ENV
 VITE_API_URL=http://$EC2_IP
 VITE_WS_URL=ws://$EC2_IP/ws
-VITE_DEVICE_ID=rpi-1
+VITE_DEVICE_ID=${DEVICE_ID:-rpi-1}
 ENV
 npm ci --silent || npm install --silent
 npm run build
