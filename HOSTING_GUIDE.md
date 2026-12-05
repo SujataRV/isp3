@@ -291,6 +291,9 @@ Everything the deploy needs is configured in **one place**:
   them under *Settings → Environments* so there is no second, conflicting copy.
 - **Variables** are for non-sensitive settings (visible in logs, editable any time).
 - **Secrets** are for credentials (write-only, masked in logs).
+- The workflows read each setting from the *Variables* tab first and fall back to the
+  *Secrets* tab, so a setting saved in the wrong tab still works (values from Secrets are
+  shown as `***` in logs). Settings inside an *Environment* are **not** read.
 
 ### 6.1 Variables (*Variables* tab → *New repository variable*)
 

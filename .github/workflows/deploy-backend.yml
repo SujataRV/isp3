@@ -18,14 +18,14 @@ concurrency:
 
 env:
   # Repository variables (Settings → Secrets and variables → Actions → Variables)
-  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
-  EC2_HOST: ${{ vars.EC2_HOST }}
-  EC2_USER: ${{ vars.EC2_USER || 'ubuntu' }}
-  USE_DYNAMODB: ${{ vars.USE_DYNAMODB || 'false' }}
-  RADAR_EVENTS_TABLE: ${{ vars.DYNAMODB_TABLE || 'radar_events' }}
-  DEFAULT_DEVICE_ID: ${{ vars.DEVICE_ID || 'rpi-1' }}
-  SENSOR_ELEV_TILT_DEG: ${{ vars.SENSOR_ELEV_TILT_DEG || '15' }}
-  FALL_METHOD: ${{ vars.FALL_METHOD || 'velocity' }}
+  AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'ap-southeast-1' }}
+  EC2_HOST: ${{ vars.EC2_HOST || secrets.EC2_HOST }}
+  EC2_USER: ${{ vars.EC2_USER || secrets.EC2_USER || 'ubuntu' }}
+  USE_DYNAMODB: ${{ vars.USE_DYNAMODB || secrets.USE_DYNAMODB || 'false' }}
+  RADAR_EVENTS_TABLE: ${{ vars.DYNAMODB_TABLE || secrets.DYNAMODB_TABLE || 'radar_events' }}
+  DEFAULT_DEVICE_ID: ${{ vars.DEVICE_ID || secrets.DEVICE_ID || 'rpi-1' }}
+  SENSOR_ELEV_TILT_DEG: ${{ vars.SENSOR_ELEV_TILT_DEG || secrets.SENSOR_ELEV_TILT_DEG || '15' }}
+  FALL_METHOD: ${{ vars.FALL_METHOD || secrets.FALL_METHOD || 'velocity' }}
   APP_DIR: radar-backend
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
           HAS_KEY: ${{ secrets.EC2_SSH_KEY != '' }}
         run: |
           missing=0
-          [ -n "$EC2_HOST" ] || { echo "::error::Repository variable EC2_HOST is not set"; missing=1; }
+          [ -n "$EC2_HOST" ] || { echo "::error::EC2_HOST is not set (add it under Settings → Secrets and variables → Actions → Variables, repository level)"; missing=1; }
           [ "$HAS_KEY" = "true" ] || { echo "::error::Repository secret EC2_SSH_KEY is not set"; missing=1; }
           exit $missing
 

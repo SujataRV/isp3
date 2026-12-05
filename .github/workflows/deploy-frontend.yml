@@ -18,14 +18,14 @@ concurrency:
 
 env:
   # Repository variables (Settings → Secrets and variables → Actions → Variables)
-  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
-  S3_BUCKET_NAME: ${{ vars.S3_BUCKET_NAME }}
-  EC2_HOST: ${{ vars.EC2_HOST }}
+  AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'ap-southeast-1' }}
+  S3_BUCKET_NAME: ${{ vars.S3_BUCKET_NAME || secrets.S3_BUCKET_NAME }}
+  EC2_HOST: ${{ vars.EC2_HOST || secrets.EC2_HOST }}
   # The dashboard talks to the EC2 backend. Derived from EC2_HOST unless you
   # set API_URL / WS_URL variables explicitly (e.g. once you add a domain).
-  VITE_API_URL: ${{ vars.API_URL || format('http://{0}', vars.EC2_HOST) }}
-  VITE_WS_URL: ${{ vars.WS_URL || format('ws://{0}/ws', vars.EC2_HOST) }}
-  VITE_DEVICE_ID: ${{ vars.DEVICE_ID || 'rpi-1' }}
+  VITE_API_URL: ${{ vars.API_URL || secrets.API_URL || format('http://{0}', vars.EC2_HOST || secrets.EC2_HOST) }}
+  VITE_WS_URL: ${{ vars.WS_URL || secrets.WS_URL || format('ws://{0}/ws', vars.EC2_HOST || secrets.EC2_HOST) }}
+  VITE_DEVICE_ID: ${{ vars.DEVICE_ID || secrets.DEVICE_ID || 'rpi-1' }}
 
 jobs:
   deploy:
@@ -38,8 +38,8 @@ jobs:
           HAS_KEYS: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.AWS_SECRET_ACCESS_KEY != '' }}
         run: |
           missing=0
-          [ -n "$S3_BUCKET_NAME" ] || { echo "::error::Repository variable S3_BUCKET_NAME is not set"; missing=1; }
-          [ -n "$EC2_HOST" ] || { echo "::error::Repository variable EC2_HOST is not set"; missing=1; }
+          [ -n "$S3_BUCKET_NAME" ] || { echo "::error::S3_BUCKET_NAME is not set (add it under Settings → Secrets and variables → Actions → Variables, repository level)"; missing=1; }
+          [ -n "$EC2_HOST" ] || { echo "::error::EC2_HOST is not set (add it under Settings → Secrets and variables → Actions → Variables, repository level)"; missing=1; }
           [ "$HAS_KEYS" = "true" ] || { echo "::error::Repository secrets AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY are not set"; missing=1; }
           exit $missing
 
